@@ -23,6 +23,21 @@ Per Keep a Changelog there are 6 main categories of changes:
 
 ## Unreleased
 
+#### Breaking
+- `flip` now takes the reference and test images by reference instead of consuming them. @stuartparmenter
+- MSRV raised from 1.64 to 1.87. @stuartparmenter
+- `nv-flip-sys`: the opaque FFI structs no longer derive `Copy` and `Clone` (bindings regenerated with bindgen 0.73). @stuartparmenter
+
+#### Added
+- HDR-FLIP support: `flip_hdr`, taking linear float images (`FlipImageRgbF32`), with `HdrFlipParameters`,
+  `Tonemapper` (ACES, Hable, Reinhard) and `HdrFlipOutput`, which includes the per-pixel exposure map. @stuartparmenter
+- `FlipImageRgbF32::compute_exposures` to get the exposure range HDR-FLIP would pick for a reference image. @stuartparmenter
+- `viridis_lut`, upstream's colormap for visualizing the exposure map. @stuartparmenter
+
+#### Changed
+- Updated the bundled ꟻLIP library from v1.2 to v1.7 (NVlabs/flip@d3ab02a). LDR results are unchanged
+  within test tolerances. @stuartparmenter
+
 ## v0.1.2
 
 Release 2023-07-15

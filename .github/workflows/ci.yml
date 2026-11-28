@@ -14,7 +14,7 @@ env:
   RUSTFLAGS: -Dwarnings
   RUSTDOCFLAGS: -Dwarnings
   CI_RUST_VERSION: "1.94.0"
-  CI_RUST_MSRV: "1.64.0"
+  CI_RUST_MSRV: "1.87.0"
 
 jobs:
   check-msrv:
