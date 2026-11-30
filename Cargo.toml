@@ -7,6 +7,12 @@ members = [
 
 [workspace.package]
 edition = "2021"
-rust-version = "1.64"
+rust-version = "1.87"
 repository = "https://github.com/gfx-rs/nv-flip-rs"
 readme = "README.md"
+# FLIP's C++ and the image decoders are very slow unoptimized, which makes the tests crawl.
+[profile.dev.package.nv-flip-sys]
+opt-level = 3
+
+[profile.dev.package."*"]
+opt-level = 3

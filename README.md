@@ -38,7 +38,7 @@ let test_image = nv_flip::FlipImageRgb8::with_data(
 // The last parameter is the number of pixels per degree of visual angle. This is used
 // to determine the size of imperfections that can be seen. See the `pixels_per_degree`
 // for more information. By default this value is 67.0.
-let error_map = nv_flip::flip(ref_image, test_image, nv_flip::DEFAULT_PIXELS_PER_DEGREE);
+let error_map = nv_flip::flip(&ref_image, &test_image, nv_flip::DEFAULT_PIXELS_PER_DEGREE);
 
 // We can now visualize the error map using a LUT that maps the error value to a color.
 let visualized = error_map.apply_color_lut(&nv_flip::magma_lut());
@@ -75,7 +75,7 @@ The result of this example looks like this:
 
 ## Minimum Supported Rust Version
 
-The minimum supported Rust version (MSRV) for this crate is **1.64**. MSRV bumps are considered breaking changes and will be accompanied by a minor version bump.
+The minimum supported Rust version (MSRV) for this crate is **1.87**. MSRV bumps are considered breaking changes and will be accompanied by a minor version bump.
 
 ## License
 

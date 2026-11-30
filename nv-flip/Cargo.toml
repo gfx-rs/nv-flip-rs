@@ -14,5 +14,5 @@ categories = ["graphics", "multimedia::images", "visualization"]
 nv-flip-sys = { version = "0.1.0", path = "../nv-flip-sys" }
 
 [dev-dependencies]
-image = { version = "0.25", default-features = false, features = ["png"]}
+image = { version = "0.25", default-features = false, features = ["png", "exr"]}
 float_eq = "1"

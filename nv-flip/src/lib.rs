@@ -36,7 +36,7 @@
 //! // The last parameter is the number of pixels per degree of visual angle. This is used
 //! // to determine the size of imperfections that can be seen. See the `pixels_per_degree`
 //! // for more information. By default this value is 67.0.
-//! let error_map = nv_flip::flip(ref_image, test_image, nv_flip::DEFAULT_PIXELS_PER_DEGREE);
+//! let error_map = nv_flip::flip(&ref_image, &test_image, nv_flip::DEFAULT_PIXELS_PER_DEGREE);
 //!
 //! // We can now visualize the error map using a LUT that maps the error value to a color.
 //! let visualized = error_map.apply_color_lut(&nv_flip::magma_lut());
@@ -133,7 +133,7 @@ impl FlipImageRgb8 {
     ///
     /// - If the data is not large enough to fill the image.
     pub fn with_data(width: u32, height: u32, data: &[u8]) -> Self {
-        assert!(data.len() >= (width * height * 3) as usize);
+        assert!(data.len() >= width as usize * height as usize * 3);
         let inner = unsafe { nv_flip_sys::flip_image_color3_new(width, height, data.as_ptr()) };
         assert!(!inner.is_null());
         Self {
@@ -147,7 +147,7 @@ impl FlipImageRgb8 {
     ///
     /// Data is returned in row-major order, from the top left, tightly packed.
     pub fn to_vec(&self) -> Vec<u8> {
-        let mut data = vec![0u8; (self.width * self.height * 3) as usize];
+        let mut data = vec![0u8; self.width as usize * self.height as usize * 3];
         unsafe {
             nv_flip_sys::flip_image_color3_get_data(self.inner, data.as_mut_ptr());
         }
@@ -216,7 +216,7 @@ impl FlipImageFloat {
     ///
     /// - If the data is not large enough to fill the image.
     pub fn with_data(width: u32, height: u32, data: &[f32]) -> Self {
-        assert!(data.len() >= (width * height) as usize);
+        assert!(data.len() >= width as usize * height as usize);
         let inner = unsafe { nv_flip_sys::flip_image_float_new(width, height, data.as_ptr()) };
         assert!(!inner.is_null());
         Self {
@@ -254,7 +254,7 @@ impl FlipImageFloat {
     ///
     /// Data is returned in row-major order, from the top left, tightly packed.
     pub fn to_vec(&self) -> Vec<f32> {
-        let mut data = vec![0f32; (self.width * self.height) as usize];
+        let mut data = vec![0f32; self.width as usize * self.height as usize];
         unsafe {
             nv_flip_sys::flip_image_float_get_data(self.inner, data.as_mut_ptr());
         }
@@ -291,6 +291,19 @@ pub fn magma_lut() -> FlipImageRgb8 {
     }
 }
 
+/// Generates a 1D lut using the builtin viridis colormap.
+///
+/// Upstream FLIP uses this to visualize the exposure map produced by [`flip_hdr`].
+pub fn viridis_lut() -> FlipImageRgb8 {
+    let inner = unsafe { nv_flip_sys::flip_image_color3_viridis_map() };
+    assert!(!inner.is_null());
+    FlipImageRgb8 {
+        inner,
+        width: 256,
+        height: 1,
+    }
+}
+
 /// Performs a FLIP comparison between the two images.
 ///
 /// The images must be the same size.
@@ -303,15 +316,14 @@ pub fn magma_lut() -> FlipImageRgb8 {
 /// The pixels_per_degree parameter is used to determine the sensitivity to differences. See the
 /// documentation for [`DEFAULT_PIXELS_PER_DEGREE`] and [`pixels_per_degree`] for more information.
 ///
-/// Consumes both images as the algorithm uses them for scratch space. If you want to re-use
-/// the images, clone them while passing them in.
+/// For HDR images, use [`flip_hdr`].
 ///
 /// # Panics
 ///
 /// - If the images are not the same size.
 pub fn flip(
-    reference_image: FlipImageRgb8,
-    test_image: FlipImageRgb8,
+    reference_image: &FlipImageRgb8,
+    test_image: &FlipImageRgb8,
     pixels_per_degree: f32,
 ) -> FlipImageFloat {
     assert_eq!(
@@ -335,6 +347,345 @@ pub fn flip(
         );
     }
     error_map
+}
+
+/// 2D FLIP image holding linear RGB floats, used as input to [`flip_hdr`].
+///
+/// Values are not clamped and may exceed 1.0, as in an HDR render or an EXR file.
+pub struct FlipImageRgbF32 {
+    inner: *mut nv_flip_sys::FlipImageColor3,
+    width: u32,
+    height: u32,
+}
+
+unsafe impl Send for FlipImageRgbF32 {}
+unsafe impl Sync for FlipImageRgbF32 {}
+
+impl Clone for FlipImageRgbF32 {
+    fn clone(&self) -> Self {
+        let inner = unsafe { nv_flip_sys::flip_image_color3_clone(self.inner) };
+        assert!(!inner.is_null());
+        Self {
+            inner,
+            width: self.width,
+            height: self.height,
+        }
+    }
+}
+
+impl FlipImageRgbF32 {
+    /// Create a new image with the given dimensions and zeroed contents.
+    pub fn new(width: u32, height: u32) -> Self {
+        let inner =
+            unsafe { nv_flip_sys::flip_image_color3_new_f32(width, height, std::ptr::null()) };
+        assert!(!inner.is_null());
+        Self {
+            inner,
+            width,
+            height,
+        }
+    }
+
+    /// Creates a new image with the given dimensions and copies the data into it.
+    ///
+    /// The data must be linear RGB, 3 floats per pixel. Do not include alpha.
+    ///
+    /// Data is expected in row-major order, from the top left, tightly packed.
+    ///
+    /// # Panics
+    ///
+    /// - If the data is not large enough to fill the image.
+    pub fn with_data(width: u32, height: u32, data: &[f32]) -> Self {
+        assert!(data.len() >= width as usize * height as usize * 3);
+        let inner = unsafe { nv_flip_sys::flip_image_color3_new_f32(width, height, data.as_ptr()) };
+        assert!(!inner.is_null());
+        Self {
+            inner,
+            width,
+            height,
+        }
+    }
+
+    /// Extracts the data from the image and returns it as a vector.
+    ///
+    /// Data is returned in row-major order, from the top left, tightly packed.
+    pub fn to_vec(&self) -> Vec<f32> {
+        let mut data = vec![0f32; self.width as usize * self.height as usize * 3];
+        unsafe {
+            nv_flip_sys::flip_image_color3_get_data_f32(self.inner, data.as_mut_ptr());
+        }
+        data
+    }
+
+    /// Returns the width of the image.
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Returns the height of the image.
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// Computes the start and stop exposures that [`flip_hdr`] uses by default when this
+    /// image is the reference.
+    ///
+    /// Returns `None` if they can't be determined, which happens when the image is empty
+    /// or has no pixel with positive luminance (for example, when it is completely black).
+    pub fn compute_exposures(&self, tonemapper: Tonemapper) -> Option<(f32, f32)> {
+        let (start, stop) = self.compute_exposures_raw(tonemapper);
+        (start.is_finite() && stop.is_finite()).then_some((start, stop))
+    }
+
+    /// Like [`Self::compute_exposures`], but returns each exposure as computed by upstream,
+    /// which is non-finite when it couldn't be determined.
+    fn compute_exposures_raw(&self, tonemapper: Tonemapper) -> (f32, f32) {
+        let mut start = 0.0;
+        let mut stop = 0.0;
+        // SAFETY: Computing exposures does not mutate the image, despite taking a mutable pointer.
+        unsafe {
+            nv_flip_sys::flip_image_color3_compute_exposures(
+                self.inner,
+                tonemapper.to_sys(),
+                &mut start,
+                &mut stop,
+            );
+        }
+        (start, stop)
+    }
+}
+
+impl Drop for FlipImageRgbF32 {
+    fn drop(&mut self) {
+        unsafe {
+            nv_flip_sys::flip_image_color3_free(self.inner);
+        }
+    }
+}
+
+/// Tone mapper HDR-FLIP applies to each exposure before comparing it.
+///
+/// Pick the one closest to what will be used to display the images.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Tonemapper {
+    /// ACES filmic curve. Upstream FLIP's default.
+    #[default]
+    Aces,
+    /// Hable (Uncharted 2) filmic curve.
+    Hable,
+    /// Reinhard curve.
+    Reinhard,
+}
+
+impl Tonemapper {
+    fn to_sys(self) -> u32 {
+        match self {
+            Tonemapper::Aces => nv_flip_sys::FLIP_TONEMAPPER_ACES,
+            Tonemapper::Hable => nv_flip_sys::FLIP_TONEMAPPER_HABLE,
+            Tonemapper::Reinhard => nv_flip_sys::FLIP_TONEMAPPER_REINHARD,
+        }
+    }
+}
+
+/// Settings for [`flip_hdr`].
+///
+/// HDR-FLIP evaluates LDR-FLIP at `num_exposures` evenly spaced exposures between
+/// `start_exposure` and `stop_exposure` (in stops), and keeps the maximum error per pixel.
+/// Any exposure setting left as `None` is computed from the reference image, as upstream FLIP does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HdrFlipParameters {
+    /// See [`DEFAULT_PIXELS_PER_DEGREE`] and [`pixels_per_degree`].
+    pub pixels_per_degree: f32,
+    /// Tone mapper applied to each exposure.
+    pub tonemapper: Tonemapper,
+    /// Lowest exposure, in stops.
+    pub start_exposure: Option<f32>,
+    /// Highest exposure, in stops.
+    pub stop_exposure: Option<f32>,
+    /// Number of exposures to evaluate, including the start and stop. Must be at least 2.
+    ///
+    /// Defaults to one per stop, with a minimum of 2.
+    pub num_exposures: Option<u32>,
+}
+
+impl Default for HdrFlipParameters {
+    fn default() -> Self {
+        Self {
+            pixels_per_degree: DEFAULT_PIXELS_PER_DEGREE,
+            tonemapper: Tonemapper::default(),
+            start_exposure: None,
+            stop_exposure: None,
+            num_exposures: None,
+        }
+    }
+}
+
+/// Result of [`flip_hdr`].
+pub struct HdrFlipOutput {
+    /// Per-pixel error between 0 and 1: the maximum over all evaluated exposures.
+    pub error_map: FlipImageFloat,
+    /// Per-pixel exposure index that produced the maximum error, normalized to 0..=1
+    /// (0 is `start_exposure`, 1 is `stop_exposure`). [`viridis_lut`] is the usual
+    /// way to visualize it.
+    pub exposure_map: FlipImageFloat,
+    /// The start exposure that was used.
+    pub start_exposure: f32,
+    /// The stop exposure that was used.
+    pub stop_exposure: f32,
+    /// The number of exposures that were evaluated.
+    pub num_exposures: u32,
+}
+
+/// Why [`flip_hdr`] couldn't run.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HdrFlipError {
+    /// The start or stop exposure was left unset, but couldn't be computed because the
+    /// reference image is empty or has no pixel with positive luminance (for example,
+    /// it is completely black). Set it explicitly.
+    ExposureNotComputable,
+    /// The start or stop exposure is NaN or infinite, or the range between them is too
+    /// large to represent.
+    NonFiniteExposure,
+    /// The pixels per degree is not a finite, positive number.
+    InvalidPixelsPerDegree(f32),
+    /// The start exposure is greater than the stop exposure.
+    InvalidExposureRange {
+        /// The start exposure that would have been used.
+        start: f32,
+        /// The stop exposure that would have been used.
+        stop: f32,
+    },
+    /// Fewer than 2 exposures were requested.
+    TooFewExposures(u32),
+}
+
+impl std::fmt::Display for HdrFlipError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            HdrFlipError::ExposureNotComputable => write!(
+                f,
+                "exposures could not be computed from an empty or completely black reference image"
+            ),
+            HdrFlipError::NonFiniteExposure => {
+                write!(f, "exposures and the range between them must be finite")
+            }
+            HdrFlipError::InvalidPixelsPerDegree(ppd) => {
+                write!(
+                    f,
+                    "pixels per degree must be finite and positive, got {ppd}"
+                )
+            }
+            HdrFlipError::InvalidExposureRange { start, stop } => write!(
+                f,
+                "start exposure ({start}) must not be greater than stop exposure ({stop})"
+            ),
+            HdrFlipError::TooFewExposures(count) => {
+                write!(f, "at least 2 exposures are required, got {count}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for HdrFlipError {}
+
+/// Performs an HDR-FLIP comparison between the two images.
+///
+/// The images must be the same size, and contain linear RGB values, which may exceed 1.0.
+///
+/// For LDR (sRGB, 8-bit) images, use [`flip`].
+///
+/// # Errors
+///
+/// See [`HdrFlipError`].
+///
+/// # Panics
+///
+/// - If the images are not the same size.
+pub fn flip_hdr(
+    reference_image: &FlipImageRgbF32,
+    test_image: &FlipImageRgbF32,
+    parameters: &HdrFlipParameters,
+) -> Result<HdrFlipOutput, HdrFlipError> {
+    assert_eq!(
+        reference_image.width(),
+        test_image.width(),
+        "Width mismatch between reference and test image"
+    );
+    assert_eq!(
+        reference_image.height(),
+        test_image.height(),
+        "Height mismatch between reference and test image"
+    );
+
+    // Resolve and validate everything here: upstream terminates the process on a bad range.
+    let (start_exposure, stop_exposure) =
+        match (parameters.start_exposure, parameters.stop_exposure) {
+            (Some(start), Some(stop)) => (start, stop),
+            (start, stop) => {
+                // Only the exposures left unset need to be computable: a black reference
+                // still yields a finite stop exposure.
+                let (computed_start, computed_stop) =
+                    reference_image.compute_exposures_raw(parameters.tonemapper);
+                let resolve = |value: Option<f32>, computed: f32| match value {
+                    Some(value) => Ok(value),
+                    None if computed.is_finite() => Ok(computed),
+                    None => Err(HdrFlipError::ExposureNotComputable),
+                };
+                (
+                    resolve(start, computed_start)?,
+                    resolve(stop, computed_stop)?,
+                )
+            }
+        };
+    if !start_exposure.is_finite()
+        || !stop_exposure.is_finite()
+        || !(stop_exposure - start_exposure).is_finite()
+    {
+        return Err(HdrFlipError::NonFiniteExposure);
+    }
+    if !(parameters.pixels_per_degree.is_finite() && parameters.pixels_per_degree > 0.0) {
+        return Err(HdrFlipError::InvalidPixelsPerDegree(
+            parameters.pixels_per_degree,
+        ));
+    }
+    if start_exposure > stop_exposure {
+        return Err(HdrFlipError::InvalidExposureRange {
+            start: start_exposure,
+            stop: stop_exposure,
+        });
+    }
+    let num_exposures = parameters
+        .num_exposures
+        .unwrap_or_else(|| (stop_exposure - start_exposure).ceil().max(2.0) as u32);
+    if num_exposures < 2 {
+        return Err(HdrFlipError::TooFewExposures(num_exposures));
+    }
+    // Upstream counts exposures with an int.
+    let num_exposures = num_exposures.min(i32::MAX as u32);
+
+    let error_map = FlipImageFloat::new(reference_image.width(), reference_image.height());
+    let exposure_map = FlipImageFloat::new(reference_image.width(), reference_image.height());
+    unsafe {
+        nv_flip_sys::flip_image_float_flip_hdr(
+            error_map.inner,
+            exposure_map.inner,
+            reference_image.inner,
+            test_image.inner,
+            parameters.pixels_per_degree,
+            start_exposure,
+            stop_exposure,
+            num_exposures as i32,
+            parameters.tonemapper.to_sys(),
+        );
+    }
+
+    Ok(HdrFlipOutput {
+        error_map,
+        exposure_map,
+        start_exposure,
+        stop_exposure,
+        num_exposures,
+    })
 }
 
 /// Bucket based histogram used internally by [`FlipPool`].
@@ -619,6 +970,71 @@ mod tests {
     pub use super::*;
     use float_eq::assert_float_eq;
 
+    /// Expected values come from upstream FLIP's own test suite (`src/tests/test.py`).
+    #[test]
+    fn hdr_end_to_end() {
+        let load = |path| {
+            let image = image::open(path).unwrap().into_rgb32f();
+            FlipImageRgbF32::with_data(image.width(), image.height(), &image)
+        };
+        let reference_image = load("../nv-flip-sys/extern/images/reference.exr");
+        let test_image = load("../nv-flip-sys/extern/images/test.exr");
+
+        let parameters = HdrFlipParameters {
+            pixels_per_degree: pixels_per_degree(0.7, 3840.0, 0.7),
+            ..Default::default()
+        };
+        let output = flip_hdr(&reference_image, &test_image, &parameters).unwrap();
+
+        assert_float_eq!(output.start_exposure, -12.5423, abs <= 0.0001);
+        assert_float_eq!(output.stop_exposure, 0.9427, abs <= 0.0001);
+        assert_eq!(output.num_exposures, 14);
+
+        let pool = FlipPool::from_image(&output.error_map);
+        assert_float_eq!(pool.mean(), 0.283547, abs <= 0.000_001);
+    }
+
+    #[test]
+    fn hdr_parameter_validation() {
+        let black = FlipImageRgbF32::new(4, 4);
+        assert_eq!(black.compute_exposures(Tonemapper::Aces), None);
+        assert_eq!(
+            flip_hdr(&black, &black, &HdrFlipParameters::default()).err(),
+            Some(HdrFlipError::ExposureNotComputable)
+        );
+        // Only the start exposure is uncomputable for a black reference.
+        let start_only = HdrFlipParameters {
+            start_exposure: Some(-2.0),
+            ..Default::default()
+        };
+        assert!(flip_hdr(&black, &black, &start_only).is_ok());
+
+        let explicit = HdrFlipParameters {
+            start_exposure: Some(-1.0),
+            stop_exposure: Some(1.0),
+            ..Default::default()
+        };
+        let overflowing = HdrFlipParameters {
+            start_exposure: Some(-f32::MAX),
+            stop_exposure: Some(f32::MAX),
+            ..explicit
+        };
+        assert_eq!(
+            flip_hdr(&black, &black, &overflowing).err(),
+            Some(HdrFlipError::NonFiniteExposure)
+        );
+        for ppd in [0.0, -67.0, f32::NAN] {
+            let bad_ppd = HdrFlipParameters {
+                pixels_per_degree: ppd,
+                ..explicit
+            };
+            assert!(matches!(
+                flip_hdr(&black, &black, &bad_ppd),
+                Err(HdrFlipError::InvalidPixelsPerDegree(_))
+            ));
+        }
+    }
+
     #[test]
     fn zeroed_init() {
         assert_eq!(FlipImageRgb8::new(10, 10).to_vec(), vec![0u8; 10 * 10 * 3]);
@@ -649,7 +1065,7 @@ mod tests {
         let test_image =
             FlipImageRgb8::with_data(test_image.width(), test_image.height(), &test_image);
 
-        let error_map = flip(reference_image, test_image, DEFAULT_PIXELS_PER_DEGREE);
+        let error_map = flip(&reference_image, &test_image, DEFAULT_PIXELS_PER_DEGREE);
 
         let mut pool = FlipPool::from_image(&error_map);
 
