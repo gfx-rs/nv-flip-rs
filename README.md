@@ -85,6 +85,10 @@ The ꟻLIP library itself is licensed under the BSD-3-Clause license.
 
 The example images used are licensed under the [Unsplash License].
 
+## Infrastructure Sponsors
+
+<a href="https://www.blacksmith.sh"><img width="100%" src="https://raw.githubusercontent.com/gfx-rs/nv-flip-rs/trunk/etc/blacksmith-powered.webp" alt="CI powered by Blacksmith"></a>
+
 [ꟻLIP]: https://github.com/NVlabs/flip
 [Unsplash License]: https://unsplash.com/license
 

@@ -37,6 +37,7 @@ Per Keep a Changelog there are 6 main categories of changes:
 #### Changed
 - Updated the bundled ꟻLIP library from v1.2 to v1.7 (NVlabs/flip@d3ab02a). LDR results are unchanged
   within test tolerances. @stuartparmenter
+- Internal: Moved CI to Blacksmith runners. Forks keep the GitHub-hosted runners. @cwfitzgerald
 
 ## v0.1.2
 

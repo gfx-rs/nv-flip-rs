@@ -10,6 +10,8 @@ on:
       ]
   pull_request:
 
+permissions: {}
+
 env:
   RUSTFLAGS: -Dwarnings
   RUSTDOCFLAGS: -Dwarnings
@@ -24,15 +26,15 @@ jobs:
         include:
           # Windows
           - name: Windows x86_64
-            os: windows-2025
+            os: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-4vcpu-windows-2025' || 'windows-2025' }}
 
           # MacOS
           - name: MacOS aarch64
-            os: macos-15
+            os: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-6vcpu-macos-15' || 'macos-15' }}
 
           # Linux
           - name: Linux x86_64
-            os: ubuntu-24.04
+            os: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
 
     name: CI ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -79,7 +81,7 @@ jobs:
 
   format:
     name: Format
-    runs-on: ubuntu-26.04
+    runs-on: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-26.04' }}
 
     steps:
       - name: checkout repo
@@ -97,7 +99,7 @@ jobs:
 
   deny:
     name: Deny
-    runs-on: ubuntu-26.04
+    runs-on: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-26.04' }}
 
     steps:
       - name: checkout repo
@@ -122,15 +124,15 @@ jobs:
         include:
           # Windows
           - name: Windows x86_64
-            os: windows-2025
+            os: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-4vcpu-windows-2025' || 'windows-2025' }}
 
           # MacOS
           - name: MacOS aarch64
-            os: macos-15
+            os: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-6vcpu-macos-15' || 'macos-15' }}
 
           # Linux
           - name: Linux x86_64
-            os: ubuntu-24.04
+            os: ${{ github.repository_owner == 'gfx-rs' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
 
     name: MSRV ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
