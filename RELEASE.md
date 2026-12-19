@@ -1,105 +1,108 @@
 # Release Process
 
-This document describes how to publish a new release of `nv-flip`.
+This document describes how to publish a new release of `nv-flip` and `nv-flip-sys`.
 
 ## Prerequisites
 
-- Push access to the default branch
-- A crates.io API token with publish rights for all workspace crates
-- `gh` CLI installed and authenticated (for creating the GitHub release)
+- Push access to `trunk`. A direct push needs a bypass of the `trunk` ruleset. Without one, land
+  the release commit through a pull request. Then make and push the signed tag of step 6 on
+  `trunk@origin`, and do steps 7 to 9.
+- A crates.io API token with publish rights for both crates, configured for cargo (`cargo login`
+  or a credential provider).
+- `gh` CLI installed and authenticated.
+- cargo 1.90 or newer, for `cargo publish --workspace`.
+- A signing key configured for jj and for git.
 
 ## Steps
 
-### 1. Determine the new version
+We use `X.Y.Z` for the new version and `vPREVIOUS` for the last release tag.
 
-Pick the new version number following cargo semver conventions. For this document,
-we'll use `X.Y.Z` as a placeholder.
+### 1. Sync the checkout
 
-### 2. Update CHANGELOG.md
-
-**a) Add the new version to the Table of Contents:**
-
-Find the line:
-```
-- [Unreleased](#unreleased)
-```
-Add a new entry directly below it:
-```
-- [vX.Y.Z](#vXYZ)
-```
-(The anchor is the version with dots removed, e.g. `v0.2.0` -> `#v020`)
-
-**b) Add a version heading under Unreleased:**
-
-Find:
-```
-## Unreleased
-```
-Add a blank line and a new version section below it, moving all existing unreleased
-items under the new heading:
-```
-## Unreleased
-
-## vX.Y.Z
-
-Released YYYY-MM-DD
-
-- (move all previously unreleased items here)
+```bash
+jj git fetch
+jj new trunk@origin
+git submodule update --init
 ```
 
-**c) Update the Diffs section at the bottom:**
+`nv-flip-sys` packages the ꟻLIP headers from the `nv-flip-sys/extern` submodule. A stale
+submodule publishes old headers.
 
-Find the existing unreleased diff link:
-```
-- [Unreleased](https://github.com/gfx-rs/nv-flip-rs/compare/vPREVIOUS...HEAD)
-```
-Update it and add a new entry:
-```
-- [Unreleased](https://github.com/gfx-rs/nv-flip-rs/compare/vX.Y.Z...HEAD)
-- [vX.Y.Z](https://github.com/gfx-rs/nv-flip-rs/compare/vPREVIOUS...vX.Y.Z)
-```
+### 2. Pick the versions
 
-### 3. Update Cargo.toml
+Each crate has its own version. Read the Unreleased section of `CHANGELOG.md` and pick a version
+for each crate that changed. A breaking change, which includes an MSRV bump, needs a minor bump
+while the major version is 0.
 
-Set the `version` field to the new version:
-```toml
-version = "X.Y.Z"
-```
+The tag and the changelog heading use the `nv-flip` version.
 
-If this is a workspace, update `workspace.package.version` and any intra-workspace
-dependency versions as needed.
+### 3. Update the manifests
 
-### 4. Update README.md
+- Set `version` in `nv-flip/Cargo.toml` and `nv-flip-sys/Cargo.toml`.
+- If `nv-flip-sys` gets a new version, set the same version in the `nv-flip-sys` dependency of
+  `nv-flip/Cargo.toml`.
+- Run `cargo update -w` to update `Cargo.lock`.
 
-Update any version references (dependency snippets, compatibility tables, etc.)
-to reflect the new version.
+### 4. Update CHANGELOG.md
 
-### 5. Commit and tag
+- In the Table of Contents, add `- [vX.Y.Z](#vXYZ)` below `- [Unreleased](#unreleased)`. The
+  anchor is the version without dots, for example `#v020`.
+- Below `## Unreleased`, add a `## vX.Y.Z` heading and a `Released YYYY-MM-DD` line. All
+  existing Unreleased entries are then in the new section.
+- In the Diffs section, change the Unreleased link to compare from `vX.Y.Z`, and add
+  `- [vX.Y.Z](https://github.com/gfx-rs/nv-flip-rs/compare/vPREVIOUS...vX.Y.Z)` below it.
+
+### 5. Commit and check
 
 ```bash
 jj commit -m "Release vX.Y.Z"
-jj tag create vX.Y.Z
-jj git push
+cargo clippy --all-features
+cargo nextest run
+cargo test --doc
+cargo publish --workspace --dry-run
 ```
 
-### 6. Publish to crates.io
+The dry run packages and builds both crates as crates.io will see them. Cargo refuses to package
+uncommitted changes, so commit first.
+
+### 6. Tag and push
 
 ```bash
-cargo publish -p nv-flip-sys
-cargo publish -p nv-flip
+jj sign -r @-
+jj bookmark set trunk -r @-
+jj git push -b trunk
+git tag -s vX.Y.Z -m vX.Y.Z "$(jj log -r trunk --no-graph -T commit_id)"
+git push origin vX.Y.Z
 ```
 
-### 7. Create the GitHub release
+Sign the commit before you move `trunk`, because jj does not sign immutable commits. jj makes
+only lightweight tags, which cannot be signed, so use git for the tag.
 
-Extract the release notes from `CHANGELOG.md` and create a release:
+If `trunk@origin` moved after step 1, the push fails. Rebase the release commit onto
+`trunk@origin` and do step 5 again.
+
+### 7. Publish to crates.io
 
 ```bash
-gh release create vX.Y.Z --title "vX.Y.Z" --notes "<paste release notes here>"
+cargo publish --workspace
 ```
 
-### 8. Post-release
+Cargo publishes `nv-flip-sys` first and waits for it to be available before it publishes
+`nv-flip`. If only one crate has a new version, use `cargo publish -p <crate>`, because
+crates.io refuses a version that it already has.
 
-Verify:
-- [ ] The crate is visible at https://crates.io/crates/nv-flip/X.Y.Z
-- [ ] Docs are building at https://docs.rs/nv-flip/X.Y.Z
-- [ ] The GitHub release exists at https://github.com/gfx-rs/nv-flip-rs/releases/tag/vX.Y.Z
+### 8. Create the GitHub release
+
+```bash
+awk '/^## vX\.Y\.Z$/{f=1;next} /^## /{f=0} f' CHANGELOG.md | sed '/^Release/d;/./,$!d' \
+  | gh release create vX.Y.Z --title vX.Y.Z --notes-file - --verify-tag
+```
+
+### 9. Verify
+
+- [ ] CI passes on `trunk`.
+- [ ] Both crates are on crates.io: https://crates.io/crates/nv-flip and
+  https://crates.io/crates/nv-flip-sys
+- [ ] docs.rs built both crates: https://docs.rs/crate/nv-flip/latest and
+  https://docs.rs/crate/nv-flip-sys/latest
+- [ ] The GitHub release exists: https://github.com/gfx-rs/nv-flip-rs/releases/tag/vX.Y.Z
