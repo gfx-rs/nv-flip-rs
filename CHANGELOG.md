@@ -17,11 +17,16 @@ Per Keep a Changelog there are 6 main categories of changes:
 #### Table of Contents
 
 - [Unreleased](#unreleased)
+- [v0.2.0](#v020)
 - [v0.1.2](#v012)
 - [v0.1.1](#v011)
 - [v0.1.0](#v010)
 
 ## Unreleased
+
+## v0.2.0
+
+Released 2026-12-19
 
 #### Breaking
 - `flip` now takes the reference and test images by reference instead of consuming them. @stuartparmenter
@@ -38,6 +43,9 @@ Per Keep a Changelog there are 6 main categories of changes:
 - Updated the bundled ꟻLIP library from v1.2 to v1.7 (NVlabs/flip@d3ab02a). LDR results are unchanged
   within test tolerances. @stuartparmenter
 - Internal: Moved CI to Blacksmith runners. Forks keep the GitHub-hosted runners. @cwfitzgerald
+
+#### Fixed
+- `nv-flip-sys`: the published crate now includes ꟻLIP's BSD-3-Clause `LICENSE` file. @cwfitzgerald
 
 ## v0.1.2
 
@@ -65,6 +73,7 @@ Released 2023-06-03
 
 ## Diffs
 
-- [Unreleased](https://github.com/gfx-rs/nv-flip-rs/compare/v0.1.2...HEAD)
+- [Unreleased](https://github.com/gfx-rs/nv-flip-rs/compare/v0.2.0...HEAD)
+- [v0.2.0](https://github.com/gfx-rs/nv-flip-rs/compare/v0.1.2...v0.2.0)
 - [v0.1.2](https://github.com/gfx-rs/nv-flip-rs/compare/v0.1.1...v0.1.2)
 - [v0.1.1](https://github.com/gfx-rs/nv-flip-rs/compare/v0.1.0...v0.1.1)

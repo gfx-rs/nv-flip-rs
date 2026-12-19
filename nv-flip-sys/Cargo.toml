@@ -1,6 +1,6 @@
 [package]
 name = "nv-flip-sys"
-version = "0.1.1"
+version = "0.2.0"
 authors = ["the gfx-rs developers"]
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,7 @@ categories = ["external-ffi-bindings", "graphics"]
 links = "nv-flip"
 include = [
     "/src/",
+    "/extern/LICENSE",
     "/extern/src/cpp/FLIP.h",
     "/extern/src/cpp/tool/pooling.h",
     "/build.rs"

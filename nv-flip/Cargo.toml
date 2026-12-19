@@ -1,6 +1,6 @@
 [package]
 name = "nv-flip"
-version = "0.1.2"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 description = "High-Level bindings to Nvidia Labs's ꟻLIP image comparison and error visualization library"
@@ -11,7 +11,7 @@ keywords = ["flip", "image-comparison", "nvidia", "error-visualization", "percep
 categories = ["graphics", "multimedia::images", "visualization"]
 
 [dependencies]
-nv-flip-sys = { version = "0.1.0", path = "../nv-flip-sys" }
+nv-flip-sys = { version = "0.2.0", path = "../nv-flip-sys" }
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "exr"]}
